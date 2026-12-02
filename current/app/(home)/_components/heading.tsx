@@ -16,12 +16,15 @@ const Heading = () => {
       <h1 className="text-3xl sm:text-5xl md:text-6xl font-bold">
         Sunlit Intelligence, Powered by ML Precision
         <div>
+          {/* Welcome to <span className="underline">SOLVIA</span> */}
           Welcome to <span className="underline">SOLVIA</span>
         </div>
       </h1>
 
       <h2 className="text-base sm:text-xl md:text-2xl font-medium">
-        Solar Optimization via Learning-driven Visual Intelligent Analytics 
+        {/* Solar Optimization via Learning-driven Visual Intelligent Analytics  */}
+       Solar optimization via learning-driven visual intelligent analytics
+
       </h2>
 
       <h3 className="text-base sm:text-xl md:text-2xl font-medium">

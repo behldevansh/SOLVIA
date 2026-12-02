@@ -6,70 +6,128 @@ from joblib import load
 import pandas as pd
 import numpy as np
 from datetime import timedelta, date
-from config import SCALER_URL, MODEL_URL, DUST_MODEL_URL, LOCAL_MODEL_PATH, LOCAL_SCALER_PATH, LOCAL_DUST_MODEL_PATH, PREVIOUS_DATA_URL
+from config import (
+    SCALER_URL,
+    MODEL_URL,
+    DUST_MODEL_URL,
+    LOCAL_MODEL_PATH,
+    LOCAL_SCALER_PATH,
+    LOCAL_DUST_MODEL_PATH,
+    LOCAL_PREVIOUS_DATA_PATH,
+    PREVIOUS_DATA_URL,
+)
 import os
 
 ENV = os.environ.get('ENV', 'development')
+BACKEND_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
-class MLModels:
-    def __init__(self, scaler_url, model_url, previous_data_url, dust_model_url, local_scaler_path=None, local_model_path=None, local_dust_model_path=None):
+def resolve_local_path(file_path):
+    """Resolve a relative or absolute local asset path against CWD or backend root."""
+    if not file_path:
+        return None
+    if os.path.exists(file_path):
+        return file_path
+    rel_path = file_path[2:] if file_path.startswith("./") else file_path
+    candidate = os.path.join(BACKEND_ROOT, rel_path)
+    if os.path.exists(candidate):
+        return candidate
+    return file_path
+
+
+class BaseSolarModelLoader:
+    """Shared local-first model and historical dataset loader for SOLVIA models."""
+
+    def __init__(
+        self,
+        scaler_url,
+        model_url,
+        previous_data_url,
+        dust_model_url,
+        local_scaler_path=None,
+        local_model_path=None,
+        local_dust_model_path=None,
+        local_previous_data_path=None,
+        drop_metric_date=False,
+    ):
         self.scaler_url = scaler_url
         self.model_url = model_url
         self.dust_model_url = dust_model_url
         self.local_scaler_path = local_scaler_path
         self.local_model_path = local_model_path
         self.local_dust_model_path = local_dust_model_path
+        self.local_previous_data_path = local_previous_data_path
+        self.drop_metric_date = drop_metric_date
         self.scaler = None
         self.model = None
         self.dust_model = None
         self.previous_data_url = previous_data_url
         self.previous_data = None
-        
-        
+
+    def _load_artifact(self, local_path, remote_url, artifact_name):
+        """Load a serialized ML artifact from local disk first, with optional URL fallback."""
+        resolved = resolve_local_path(local_path)
+        if resolved and os.path.exists(resolved):
+            return self.load_model_from_file(resolved)
+        # Legacy remote fallback (only used if local file is missing and URL is explicitly set)
+        if remote_url:
+            return self.load_model_from_url(remote_url)
+        raise FileNotFoundError(f"Local {artifact_name} not found at {local_path} and no remote URL configured.")
+
     def load_scaler(self):
-        if ENV == 'development' and self.local_scaler_path and os.path.exists(self.local_scaler_path):
-            self.scaler = self.load_model_from_file(self.local_scaler_path)
-        else:
-            self.scaler = self.load_model_from_url(self.scaler_url)
-        
+        # if ENV == 'development' and self.local_scaler_path and os.path.exists(self.local_scaler_path):
+        #     self.scaler = self.load_model_from_file(self.local_scaler_path)
+        # else:
+        #     self.scaler = self.load_model_from_url(self.scaler_url)
+        self.scaler = self._load_artifact(self.local_scaler_path, self.scaler_url, "scaler model")
+
     def load_model(self):
-        if ENV == 'development' and self.local_model_path and os.path.exists(self.local_model_path):
-            self.model = self.load_model_from_file(self.local_model_path)
-        else:
-            self.model = self.load_model_from_url(self.model_url)
-        
+        # if ENV == 'development' and self.local_model_path and os.path.exists(self.local_model_path):
+        #     self.model = self.load_model_from_file(self.local_model_path)
+        # else:
+        #     self.model = self.load_model_from_url(self.model_url)
+        self.model = self._load_artifact(self.local_model_path, self.model_url, "prediction model")
+
     def load_dust_model(self):
-        if ENV == 'development' and self.local_dust_model_path and os.path.exists(self.local_dust_model_path):
-            self.dust_model = self.load_model_from_file(self.local_dust_model_path)
-        else:
-            self.dust_model = self.load_model_from_url(self.dust_model_url)
+        # if ENV == 'development' and self.local_dust_model_path and os.path.exists(self.local_dust_model_path):
+        #     self.dust_model = self.load_model_from_file(self.local_dust_model_path)
+        # else:
+        #     self.dust_model = self.load_model_from_url(self.dust_model_url)
+        self.dust_model = self._load_artifact(self.local_dust_model_path, self.dust_model_url, "dust model")
 
     def load_previous_data(self):
         try:
-            if not self.previous_data_url:
-                raise ValueError("Previous data URL is not set.")
-            print(f"Loading previous data from {self.previous_data_url}...")
+            resolved_csv = resolve_local_path(self.local_previous_data_path)
+            if resolved_csv and os.path.exists(resolved_csv):
+                print(f"Loading previous data from local file: {resolved_csv}...")
+                self.previous_data = pd.read_csv(resolved_csv)
+            elif self.previous_data_url:
+                # Legacy remote UploadThing download (only used if local CSV is missing and URL is configured)
+                print(f"Loading previous data from {self.previous_data_url}...")
+                response = requests.get(self.previous_data_url, stream=True)
+                response.raise_for_status()
+                total_size = int(response.headers.get('content-length', 0))
+                model_data = BytesIO()
+                with tqdm(total=total_size, unit='B', unit_scale=True, desc=self.previous_data_url.split('/')[-1], ncols=100) as pbar:
+                    for data in response.iter_content(1024):
+                        model_data.write(data)
+                        pbar.update(len(data))
+                model_data.seek(0)
+                self.previous_data = pd.read_csv(model_data)
+            else:
+                raise FileNotFoundError(
+                    f"Local previous data CSV not found at {self.local_previous_data_path} and PREVIOUS_DATA_URL is not set."
+                )
 
-            response = requests.get(self.previous_data_url, stream=True)
-            response.raise_for_status()  # Ensure we notice bad responses
-            
-            total_size = int(response.headers.get('content-length', 0))
-            model_data = BytesIO()
-            
-            with tqdm(total=total_size, unit='B', unit_scale=True, desc=self.previous_data_url.split('/')[-1], ncols=100) as pbar:
-                for data in response.iter_content(1024):
-                    model_data.write(data)
-                    pbar.update(len(data))
-            
-            model_data.seek(0)
-            self.previous_data = pd.read_csv(model_data)
-            self.previous_data['day_month'] = pd.to_datetime(self.previous_data['metric_date'], format='mixed', dayfirst=True).dt.strftime('%d-%m %H:%M')
-            # self.previous_data.drop(columns=['metric_date'], inplace=True)
+            self.previous_data['day_month'] = pd.to_datetime(
+                self.previous_data['metric_date'], format='mixed', dayfirst=True
+            ).dt.strftime('%d-%m %H:%M')
+            if self.drop_metric_date:
+                self.previous_data.drop(columns=['metric_date'], inplace=True)
             return self.previous_data
         except Exception as e:
-            print(f"Error loading previous data from {self.previous_data_url}: {e}", file=sys.stderr)
-            sys.exit(1)
+            print(f"Error loading previous data: {e}", file=sys.stderr)
+            raise e
 
     def load_model_from_file(self, file_path):
         try:
@@ -80,7 +138,55 @@ class MLModels:
             return model
         except Exception as e:
             print(f"Error loading model from file {file_path}: {e}", file=sys.stderr)
-            sys.exit(1)
+            raise e
+
+    @staticmethod
+    def load_model_from_url(url):
+        try:
+            if not url:
+                raise ValueError("Model URL is not set.")
+            print(f"Loading model from {url}...")
+
+            response = requests.get(url, stream=True)
+            response.raise_for_status()
+
+            total_size = int(response.headers.get('content-length', 0))
+            model_data = BytesIO()
+
+            with tqdm(total=total_size, unit='B', unit_scale=True, desc=url.split('/')[-1], ncols=100) as pbar:
+                for data in response.iter_content(1024):
+                    model_data.write(data)
+                    pbar.update(len(data))
+
+            model_data.seek(0)
+            model = load(model_data)
+            return model
+        except Exception as e:
+            print(f"Error loading model from {url}: {e}", file=sys.stderr)
+            raise e
+
+
+class MLModels(BaseSolarModelLoader):
+    def __init__(self, scaler_url, model_url, previous_data_url, dust_model_url, local_scaler_path=None, local_model_path=None, local_dust_model_path=None, local_previous_data_path=None):
+        super().__init__(
+            scaler_url=scaler_url,
+            model_url=model_url,
+            previous_data_url=previous_data_url,
+            dust_model_url=dust_model_url,
+            local_scaler_path=local_scaler_path,
+            local_model_path=local_model_path,
+            local_dust_model_path=local_dust_model_path,
+            local_previous_data_path=local_previous_data_path,
+            drop_metric_date=False,
+        )
+        
+        
+    # def load_scaler(self): ... (moved to BaseSolarModelLoader for local-first loading)
+    # def load_model(self): ...
+    # def load_dust_model(self): ...
+    # def load_previous_data(self): ...
+    #     response = requests.get(self.previous_data_url, stream=True)
+    #     self.previous_data = pd.read_csv(model_data)
     
 
     def dust_model_predict(self, start_date, end_date, last_cleaning_date):
@@ -577,30 +683,9 @@ class MLModels:
         #         print(f"Error in dust model prediction: {e}", file=sys.stderr)
         #         raise e
 
-    @staticmethod    
-    def load_model_from_url(url):
-        try:
-            if not url:
-                raise ValueError("Model URL is not set.")
-            print(f"Loading model from {url}...")
-            
-            response = requests.get(url, stream=True)
-            response.raise_for_status()  # Ensure we notice bad responses
-            
-            total_size = int(response.headers.get('content-length', 0))
-            model_data = BytesIO()
-            
-            with tqdm(total=total_size, unit='B', unit_scale=True, desc=url.split('/')[-1], ncols=100) as pbar:
-                for data in response.iter_content(1024):
-                    model_data.write(data)
-                    pbar.update(len(data))
-            
-            model_data.seek(0)
-            model = load(model_data)
-            return model
-        except Exception as e:
-            print(f"Error loading model from {url}: {e}", file=sys.stderr)
-            sys.exit(1)
+    # Legacy load_model_from_url is defined on BaseSolarModelLoader above
+    # @staticmethod    
+    # def load_model_from_url(url): ...
 
     
 
@@ -611,7 +696,8 @@ ml_models = MLModels(
     dust_model_url=DUST_MODEL_URL,
     local_scaler_path=LOCAL_SCALER_PATH,
     local_model_path=LOCAL_MODEL_PATH,
-    local_dust_model_path=LOCAL_DUST_MODEL_PATH
+    local_dust_model_path=LOCAL_DUST_MODEL_PATH,
+    local_previous_data_path=LOCAL_PREVIOUS_DATA_PATH,
 )
 
 
@@ -619,75 +705,27 @@ ml_models = MLModels(
 
 
 
-class NSUT_MODEL:
-    def __init__(self, scaler_url, model_url, previous_data_url, dust_model_url, local_scaler_path=None, local_model_path=None, local_dust_model_path=None):
-        self.scaler_url = scaler_url
-        self.model_url = model_url
-        self.dust_model_url = dust_model_url
-        self.local_scaler_path = local_scaler_path
-        self.local_model_path = local_model_path
-        self.local_dust_model_path = local_dust_model_path
-        self.scaler = None
-        self.model = None
-        self.dust_model = None
-        self.previous_data_url = previous_data_url
-        self.previous_data = None
+class NSUT_MODEL(BaseSolarModelLoader):
+    def __init__(self, scaler_url, model_url, previous_data_url, dust_model_url, local_scaler_path=None, local_model_path=None, local_dust_model_path=None, local_previous_data_path=None):
+        super().__init__(
+            scaler_url=scaler_url,
+            model_url=model_url,
+            previous_data_url=previous_data_url,
+            dust_model_url=dust_model_url,
+            local_scaler_path=local_scaler_path,
+            local_model_path=local_model_path,
+            local_dust_model_path=local_dust_model_path,
+            local_previous_data_path=local_previous_data_path,
+            drop_metric_date=True,
+        )
         
         
-    def load_scaler(self):
-        if ENV == 'development' and self.local_scaler_path and os.path.exists(self.local_scaler_path):
-            self.scaler = self.load_model_from_file(self.local_scaler_path)
-        else:
-            self.scaler = self.load_model_from_url(self.scaler_url)
-        
-    def load_model(self):
-        if ENV == 'development' and self.local_model_path and os.path.exists(self.local_model_path):
-            self.model = self.load_model_from_file(self.local_model_path)
-        else:
-            self.model = self.load_model_from_url(self.model_url)
-        
-    def load_dust_model(self):
-        if ENV == 'development' and self.local_dust_model_path and os.path.exists(self.local_dust_model_path):
-            self.dust_model = self.load_model_from_file(self.local_dust_model_path)
-        else:
-            self.dust_model = self.load_model_from_url(self.dust_model_url)
-
-    def load_previous_data(self):
-        try:
-            if not self.previous_data_url:
-                raise ValueError("Previous data URL is not set.")
-            print(f"Loading previous data from {self.previous_data_url}...")
-
-            response = requests.get(self.previous_data_url, stream=True)
-            response.raise_for_status()  # Ensure we notice bad responses
-            
-            total_size = int(response.headers.get('content-length', 0))
-            model_data = BytesIO()
-            
-            with tqdm(total=total_size, unit='B', unit_scale=True, desc=self.previous_data_url.split('/')[-1], ncols=100) as pbar:
-                for data in response.iter_content(1024):
-                    model_data.write(data)
-                    pbar.update(len(data))
-            
-            model_data.seek(0)
-            self.previous_data = pd.read_csv(model_data)
-            self.previous_data['day_month'] = pd.to_datetime(self.previous_data['metric_date'], format='mixed', dayfirst=True).dt.strftime('%d-%m %H:%M')
-            self.previous_data.drop(columns=['metric_date'], inplace=True)
-            return self.previous_data
-        except Exception as e:
-            print(f"Error loading previous data from {self.previous_data_url}: {e}", file=sys.stderr)
-            sys.exit(1)
-
-    def load_model_from_file(self, file_path):
-        try:
-            if not os.path.exists(file_path):
-                raise FileNotFoundError(f"File not found: {file_path}")
-            print(f"Loading model from local file: {file_path}...")
-            model = load(file_path)
-            return model
-        except Exception as e:
-            print(f"Error loading model from file {file_path}: {e}", file=sys.stderr)
-            sys.exit(1)
+    # def load_scaler(self): ... (moved to BaseSolarModelLoader for local-first loading)
+    # def load_model(self): ...
+    # def load_dust_model(self): ...
+    # def load_previous_data(self): ...
+    #     response = requests.get(self.previous_data_url, stream=True)
+    #     self.previous_data = pd.read_csv(model_data)
     
 
     def dust_model_predict(self, start_date, end_date, last_cleaning_date):
@@ -798,30 +836,9 @@ class NSUT_MODEL:
           
     
 
-    @staticmethod    
-    def load_model_from_url(url):
-        try:
-            if not url:
-                raise ValueError("Model URL is not set.")
-            print(f"Loading model from {url}...")
-            
-            response = requests.get(url, stream=True)
-            response.raise_for_status()  # Ensure we notice bad responses
-            
-            total_size = int(response.headers.get('content-length', 0))
-            model_data = BytesIO()
-            
-            with tqdm(total=total_size, unit='B', unit_scale=True, desc=url.split('/')[-1], ncols=100) as pbar:
-                for data in response.iter_content(1024):
-                    model_data.write(data)
-                    pbar.update(len(data))
-            
-            model_data.seek(0)
-            model = load(model_data)
-            return model
-        except Exception as e:
-            print(f"Error loading model from {url}: {e}", file=sys.stderr)
-            sys.exit(1)
+    # Legacy load_model_from_url is inherited from BaseSolarModelLoader
+    # @staticmethod    
+    # def load_model_from_url(url): ...
 
     
 
@@ -832,5 +849,6 @@ nsut_model = NSUT_MODEL(
     dust_model_url=DUST_MODEL_URL,
     local_scaler_path=LOCAL_SCALER_PATH,
     local_model_path=LOCAL_MODEL_PATH,
-    local_dust_model_path=LOCAL_DUST_MODEL_PATH
+    local_dust_model_path=LOCAL_DUST_MODEL_PATH,
+    local_previous_data_path=LOCAL_PREVIOUS_DATA_PATH,
 )

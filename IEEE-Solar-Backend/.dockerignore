@@ -88,6 +88,6 @@ venv/
 # VS Code
 .vscode/
 
-**/*.pkl
-
-models/ML
+# Keep local ML models and dataset inside Docker image 
+# **/*.pkl
+# models/ML

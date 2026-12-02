@@ -36,4 +36,5 @@ class CombinePredictionRequest(BaseModel):
     last_cleaning_date: str = Field(..., title="Last Cleaning Date", description="Last cleaning date", example="2025-01-01")
     longitude: float = Field(..., title="Longitude", description="Longitude of the location", example=77.0)
     latitude: float = Field(..., title="Latitude", description="Latitude of the location", example=28.0)
-    api_key: Optional[str] = Field(default="f074a590d32963feb94eba89ff93756b", title="API Key", description="API key for external services", example="your_api_key")
+    # api_key: Optional[str] = Field(default="f074a590d32963feb94eba89ff93756b", title="API Key", description="API key for external services", example="your_api_key")
+    api_key: Optional[str] = Field(default="", title="API Key", description="Optional OpenWeatherMap API key (Open-Meteo keyless fallback used when empty)", example="your_api_key")

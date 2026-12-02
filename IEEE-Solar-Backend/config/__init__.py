@@ -1,5 +1,6 @@
-# from dotenv import dotenv_values
+from dotenv import load_dotenv
 import os
+load_dotenv()
 # config = dotenv_values(".env")
 
 # MONGO_DB_URI = config.get("MONGO_DB_URI")
@@ -16,14 +17,18 @@ PREVIOUS_DATA_URL = os.getenv("PREVIOUS_DATA_URL")
 
 
 DUST_MODEL_URL = os.getenv("DUST_MODEL_URL")
-LOCAL_MODEL_PATH = os.getenv("LOCAL_MODEL_PATH")
-LOCAL_SCALER_PATH = os.getenv("LOCAL_SCALER_PATH")
-LOCAL_DUST_MODEL_PATH = os.getenv("LOCAL_DUST_MODEL_PATH")
+LOCAL_MODEL_PATH = os.getenv("LOCAL_MODEL_PATH", "./models/ML/random_forest_model.pkl")
+LOCAL_SCALER_PATH = os.getenv("LOCAL_SCALER_PATH", "./models/ML/scaler_model.pkl")
+LOCAL_DUST_MODEL_PATH = os.getenv("LOCAL_DUST_MODEL_PATH", "./models/ML/dust_model.pkl")
+LOCAL_PREVIOUS_DATA_PATH = os.getenv("LOCAL_PREVIOUS_DATA_PATH", "./data/merged.csv")
+OPENWEATHER_API_KEY = os.getenv("OPENWEATHER_API_KEY", "")
 
 
-ENVIRONMENT = os.getenv("ENV")
+ENVIRONMENT = os.getenv("ENV", "development")
 
-print(f"SCALER_URL: {SCALER_URL}")
+print(f"LOCAL_MODEL_PATH: {LOCAL_MODEL_PATH}")
+print(f"LOCAL_PREVIOUS_DATA_PATH: {LOCAL_PREVIOUS_DATA_PATH}")
+# print(f"SCALER_URL: {SCALER_URL}")
 print(f"MongoDB URI: {MONGO_DB_URI}")
 print(f"MongoDB Name: {MONGO_DB_NAME}")
 

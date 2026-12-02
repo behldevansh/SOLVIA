@@ -16,8 +16,16 @@ RUN poetry install --no-root
 # Copy the rest of the application code to the container
 COPY . /app
 
-ENV SCALER_URL="https://8b3vb99n75.ufs.sh/f/gRDkujBFDmLCH1BzHiVyCvMZYem6iTx8tPU4KBIzNwE2hlcs"
-ENV MODEL_URL="https://8b3vb99n75.ufs.sh/f/gRDkujBFDmLCzTcJQ4lUXZkYCPS2oEaT3pf8iqyOn0HKB7DG"
+# Legacy UploadThing URLs 
+# ENV SCALER_URL="https://8b3vb99n75.ufs.sh/f/gRDkujBFDmLCH1BzHiVyCvMZYem6iTx8tPU4KBIzNwE2hlcs"
+# ENV MODEL_URL="https://8b3vb99n75.ufs.sh/f/gRDkujBFDmLCzTcJQ4lUXZkYCPS2oEaT3pf8iqyOn0HKB7DG"
+
+ENV ENV="production"
+ENV LOCAL_MODEL_PATH="./models/ML/random_forest_model.pkl"
+ENV LOCAL_SCALER_PATH="./models/ML/scaler_model.pkl"
+ENV LOCAL_DUST_MODEL_PATH="./models/ML/dust_model.pkl"
+ENV LOCAL_PREVIOUS_DATA_PATH="./data/merged.csv"
+ENV MONGO_DB_NAME="IEEE-Solar"
 
 # Expose the port that the app runs on
 EXPOSE 8000

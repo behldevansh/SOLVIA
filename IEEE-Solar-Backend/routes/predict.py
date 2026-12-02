@@ -76,7 +76,8 @@ async def predict_range(request: RangeDates):
     # date_range = pd.date_range(start=start_date, end=end_date, freq='15T')
     # df = pd.DataFrame(date_range, columns=['metric_date'])
     df = get_combined_data(
-        api_key="f074a590d32963feb94eba89ff93756b",
+        # api_key="f074a590d32963feb94eba89ff93756b",  # Legacy OpenWeatherMap key (commented out)
+        api_key=OPENWEATHER_API_KEY,
         lat=latitude,
         lon=longitude,
         start_date=start_date,
@@ -85,11 +86,12 @@ async def predict_range(request: RangeDates):
     if df.empty:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No data found for the given date range.")
     
-    # Safely convert 'metric_date' to datetime
+    # Safely convert 'metric_date' to datetime and preserve readable date strings
    
     merged_df = df
-    merged_df['metric_date'] = pd.to_datetime(merged_df['metric_date'])
-    merged_df['metric_date'] = merged_df['metric_date'].map(pd.Timestamp.timestamp)
+    dt_series = pd.to_datetime(merged_df['metric_date'])
+    readable_dates = dt_series.dt.strftime("%Y-%m-%d %H:%M:%S").tolist()
+    merged_df['metric_date'] = dt_series.map(pd.Timestamp.timestamp)
     # Ensure the feature names are in the same order as they were during fit
     X = merged_df[[
         "temp_3 (Â°C)", "SR (W/mt2)", "PM2.5 (Âµg/mÂ³)", "WS (m/s)", 
@@ -100,8 +102,8 @@ async def predict_range(request: RangeDates):
 
     predictions = MLModel.predict(scaled_data)
     pridiction_list = predictions.tolist()
-    date_list = merged_df['metric_date'].tolist()
-    data = [{"ac_power": ac_power, "metric_date": date} for ac_power, date in zip(pridiction_list, date_list)]
+    # date_list = merged_df['metric_date'].tolist()
+    data = [{"ac_power": ac_power, "metric_date": date} for ac_power, date in zip(pridiction_list, readable_dates)]
     return RangeResponse(data=data)
 
 
@@ -163,7 +165,8 @@ async def predict_all(request: CombinePredictionRequest = Body(...)):
     longitude = request.longitude
     latitude = request.latitude
 
-    api_key = "f074a590d32963feb94eba89ff93756b"
+    # api_key = "f074a590d32963feb94eba89ff93756b"  # Legacy OpenWeatherMap key (commented out)
+    api_key = request.api_key or OPENWEATHER_API_KEY
     dataFrame = get_combined_data(api_key, latitude, longitude, start_date, end_date)
 
     if dataFrame.empty:
@@ -212,8 +215,9 @@ async def predict_all(request: CombinePredictionRequest = Body(...)):
 
 # Test code (separate from the API endpoint)
 def test_get_combined_data():
-    api_key = 'f074a590d32963feb94eba89ff93756b'  # NEW API KEY
+    # api_key = 'f074a590d32963feb94eba89ff93756b'  # Legacy OpenWeatherMap key (commented out)
     # api_key = '1d4e18b954ce7847b3be9b21336f8a6c'  # OLD API KEY
+    api_key = OPENWEATHER_API_KEY
     lat, lon = 28.6139, 77.2090
     start_date, end_date = '2025-03-31', '2025-04-10'
 

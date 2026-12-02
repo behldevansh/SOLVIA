@@ -1,4 +1,4 @@
-import Footer from "@/components/Footer";
+// import Footer from "@/components/Footer";
 import Navbar from "./_components/navbar";
 
 const HomeLayout = ({
@@ -12,7 +12,7 @@ const HomeLayout = ({
       <main className="min-h-full pt-40 ">
         {children}
       </main>
-      <Footer />
+      {/* <Footer /> */}
     </div>
    );
 }

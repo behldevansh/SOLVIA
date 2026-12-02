@@ -37,16 +37,35 @@ function formatPriceINR(amount: any) {
   }).format(amount);
 }
 
+// Parse string or numeric unix-second timestamp safely
+function parseChartDate(value: any) {
+  if (typeof value === "number") {
+    return new Date(value < 1e12 ? value * 1000 : value);
+  }
+  if (typeof value === "string" && /^\d+(\.\d+)?$/.test(value.trim())) {
+    const num = Number(value);
+    return new Date(num < 1e12 ? num * 1000 : num);
+  }
+  return new Date(value);
+}
+
+function formatAxisDate(value: any) {
+  const parsed = parseChartDate(value);
+  return isNaN(parsed.getTime()) ? String(value) : format(parsed, "yyyy-MM-dd");
+}
+
 // Custom tooltip
 const CustomTooltip = ({ active, payload, label }: any) => {
   console.log("CustomTooltip", { active, payload, label });
   if (active && payload && payload.length) {
+    const parsed = parseChartDate(label);
+    const hasTime = typeof label === "string" && label.includes(":");
+    const formattedDate = isNaN(parsed.getTime())
+      ? String(label)
+      : format(parsed, hasTime ? "MMM d, yyyy HH:mm" : "MMM d, yyyy");
     return (
       <div className="bg-black bg-opacity-80 p-3 rounded border border-gray-700">
-        <p className="text-white">{`Date: ${format(
-          new Date(label),
-          "MMM d, yyyy"
-        )}`}</p>
+        <p className="text-white">{`Date: ${formattedDate}`}</p>
         {payload.map((entry, index) => (
           <p key={index} style={{ color: entry.color }}>
             {`${entry.name}: ${
@@ -241,7 +260,7 @@ export default function NSUTCHART({ formData }: any) {
             <ResponsiveContainer width="100%" height={400}>
               <AreaChart data={powerData}>
                 <CartesianGrid strokeDasharray="3 3" />
-                <XAxis dataKey="metric_date">
+                <XAxis dataKey="metric_date" tickFormatter={formatAxisDate}>
                   {/* <Label position="insideBottom" offset={-5}>Date</Label> */}
                 </XAxis>
                 <YAxis>
@@ -347,9 +366,9 @@ export default function NSUTCHART({ formData }: any) {
         <Card>
           <CardHeader>
             <CardTitle>Power Loss Over Time</CardTitle>
-            <CardDescription>
+            {/* <CardDescription>
               Financial loss due to dust accumulation.
-            </CardDescription>
+            </CardDescription> */}
           </CardHeader>
           <CardContent>
             <ResponsiveContainer width="100%" height={400}>

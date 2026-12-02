@@ -1,0 +1,5 @@
+setup virtual environment in backend 
+pip install poetry
+poetry install --no-root
+poetry run uvicorn main:app
+python main.py

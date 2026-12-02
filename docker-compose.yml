@@ -1,0 +1,32 @@
+services:
+  backend:
+    build:
+      context: ./IEEE-Solar-Backend
+      dockerfile: Dockerfile
+    container_name: solvia-backend
+    ports:
+      - "8000:8000"
+    env_file:
+      - ./IEEE-Solar-Backend/.env
+    environment:
+      - ENV=production
+      - LOCAL_MODEL_PATH=./models/ML/random_forest_model.pkl
+      - LOCAL_SCALER_PATH=./models/ML/scaler_model.pkl
+      - LOCAL_DUST_MODEL_PATH=./models/ML/dust_model.pkl
+      - LOCAL_PREVIOUS_DATA_PATH=./data/merged.csv
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./current
+      dockerfile: Dockerfile
+    container_name: solvia-frontend
+    ports:
+      - "3000:3000"
+    env_file:
+      - ./current/.env.local
+    environment:
+      - NEXT_PUBLIC_API_URL=http://localhost:8000
+    depends_on:
+      - backend
+    restart: unless-stopped

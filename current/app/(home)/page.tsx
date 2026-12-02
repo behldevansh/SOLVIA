@@ -2,7 +2,7 @@ import { Button } from "@/components/ui/button";
 import Image from "next/image";
 import Heading from "./_components/heading";
 import Heroes from "./_components/heroes";
-import { Footer } from "./_components/footer";
+// import { Footer } from "./_components/footer";
 
 export default function MarketingPage() {
   return (
@@ -11,7 +11,7 @@ export default function MarketingPage() {
         <Heading />
         <Heroes />
       </div>
-      <Footer />
+      {/* <Footer /> */}
     </div>
   );
 }
